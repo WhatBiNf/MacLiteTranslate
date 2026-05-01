@@ -40,9 +40,13 @@ struct ContentView: View {
 
     private var toolbarPickers: some View {
         HStack(spacing: 12) {
-            Picker("接口", selection: $settings.selectedProvider) {
+            Picker("接口", selection: $settings.selectedProviderID) {
                 ForEach(ProviderKind.allCases) { provider in
-                    Text(provider.title).tag(provider)
+                    Text(provider.title).tag(provider.rawValue)
+                }
+
+                ForEach(settings.customProviders) { provider in
+                    Text(provider.displayName).tag(AppSettings.customProviderSelectionID(provider.id))
                 }
             }
             .frame(minWidth: 170, idealWidth: 210, maxWidth: 240)
@@ -121,6 +125,22 @@ struct ContentView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 15)
                         .allowsHitTesting(false)
+                } else {
+                    Button {
+                        viewModel.sourceText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("清空原文")
+                    .padding(6)
+                    .background(.regularMaterial, in: Circle())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 8)
+                    .padding(.trailing, 8)
                 }
             }
         }
