@@ -10,10 +10,6 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(selectedDirection.rawValue, forKey: Keys.selectedDirection) }
     }
 
-    @Published var deepSeekAPIKey: String {
-        didSet { defaults.set(deepSeekAPIKey, forKey: Keys.deepSeekAPIKey) }
-    }
-
     @Published var dashScopeAPIKey: String {
         didSet { defaults.set(dashScopeAPIKey, forKey: Keys.dashScopeAPIKey) }
     }
@@ -29,37 +25,41 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Self.importContainerDefaultsIfNeeded(into: defaults)
 
-        let migrationComplete = defaults.bool(forKey: Keys.customProvidersMigrationComplete)
-        var loadedCustomProviders = Self.loadCustomProviders(defaults: defaults)
-        if !migrationComplete, loadedCustomProviders.isEmpty, let legacyProvider = Self.loadLegacyCustomProvider(defaults: defaults) {
-            loadedCustomProviders = [legacyProvider]
-        }
-
-        let providerRawValue = defaults.string(forKey: Keys.selectedProvider) ?? ProviderKind.deepSeek.rawValue
-        selectedProviderID = Self.validSelectedProviderID(providerRawValue, customProviders: loadedCustomProviders)
+        let snapshot = ProviderSettingsSnapshot(
+            selectedProviderID: defaults.string(forKey: Keys.selectedProvider) ?? ProviderKind.dashScope.rawValue,
+            deepSeekAPIKey: defaults.string(forKey: Keys.deepSeekAPIKey) ?? "",
+            dashScopeAPIKey: defaults.string(forKey: Keys.dashScopeAPIKey) ?? "",
+            customProviders: Self.loadCustomProviders(defaults: defaults),
+            deepSeekMigrated: defaults.bool(forKey: Keys.deepSeekMigrated),
+            customProvidersMigrationComplete: defaults.bool(forKey: Keys.customProvidersMigrationComplete),
+            legacyName: defaults.string(forKey: Keys.legacyCustomName) ?? "",
+            legacyBaseURL: defaults.string(forKey: Keys.legacyCustomBaseURL) ?? "",
+            legacyModel: defaults.string(forKey: Keys.legacyCustomModel) ?? "",
+            legacyPrompt: defaults.string(forKey: Keys.legacyCustomPrompt) ?? "",
+            legacyCustomAPIKey: ""
+        )
+        let migrated = SettingsMigration.migrate(snapshot)
 
         let directionRawValue = defaults.string(forKey: Keys.selectedDirection) ?? LanguageDirection.autoToEnglish.rawValue
         selectedDirection = LanguageDirection(rawValue: directionRawValue) ?? .autoToEnglish
+        dashScopeAPIKey = migrated.dashScopeAPIKey
+        customProviders = migrated.customProviders
+        selectedProviderID = migrated.selectedProviderID
 
-        deepSeekAPIKey = defaults.string(forKey: Keys.deepSeekAPIKey) ?? ""
-        dashScopeAPIKey = defaults.string(forKey: Keys.dashScopeAPIKey) ?? ""
-        customProviders = loadedCustomProviders
-
-        if !migrationComplete {
-            persistCustomProviders()
-            defaults.set(true, forKey: Keys.customProvidersMigrationComplete)
-        }
-    }
-
-    static func customProviderSelectionID(_ id: UUID) -> String {
-        "\(Keys.customProviderSelectionPrefix)\(id.uuidString)"
+        persistCustomProviders()
+        defaults.set(dashScopeAPIKey, forKey: Keys.dashScopeAPIKey)
+        defaults.set(selectedProviderID, forKey: Keys.selectedProvider)
+        defaults.set(migrated.deepSeekMigrated, forKey: Keys.deepSeekMigrated)
+        defaults.set(migrated.customProvidersMigrationComplete, forKey: Keys.customProvidersMigrationComplete)
+        defaults.removeObject(forKey: Keys.deepSeekAPIKey)
     }
 
     func addCustomProvider() {
         let provider = CustomProviderConfig(name: "自定义接口 \(customProviders.count + 1)")
         customProviders.append(provider)
-        selectedProviderID = Self.customProviderSelectionID(provider.id)
+        selectedProviderID = ProviderSelection.customID(provider.id)
     }
 
     func deleteCustomProvider(id: UUID) {
@@ -67,7 +67,7 @@ final class AppSettings: ObservableObject {
     }
 
     func customProvider(for selectionID: String) -> CustomProviderConfig? {
-        guard let id = Self.customProviderID(from: selectionID) else { return nil }
+        guard let id = ProviderSelection.uuid(from: selectionID) else { return nil }
         return customProviders.first { $0.id == id }
     }
 
@@ -82,31 +82,55 @@ final class AppSettings: ObservableObject {
             )
         }
 
-        switch ProviderKind(rawValue: selectedProviderID) ?? .deepSeek {
-        case .deepSeek:
-            return OpenAICompatibleTranslator(
-                displayName: "DeepSeek",
-                baseURL: "https://api.deepseek.com",
-                apiKey: deepSeekAPIKey,
-                model: "deepseek-v4-flash",
-                customPrompt: nil
-            )
-        case .dashScope:
-            return DashScopeQwenMTTranslator(apiKey: dashScopeAPIKey)
-        }
+        return DashScopeQwenMTTranslator(apiKey: dashScopeAPIKey)
     }
 
     private func ensureSelectedProviderExists() {
-        if ProviderKind(rawValue: selectedProviderID) != nil || customProvider(for: selectedProviderID) != nil {
+        if selectedProviderID == ProviderKind.dashScope.rawValue || customProvider(for: selectedProviderID) != nil {
             return
         }
 
-        selectedProviderID = ProviderKind.deepSeek.rawValue
+        selectedProviderID = ProviderKind.dashScope.rawValue
     }
 
     private func persistCustomProviders() {
         if let data = try? JSONEncoder().encode(customProviders) {
             defaults.set(data, forKey: Keys.customProviders)
+        }
+    }
+
+    private static func importContainerDefaultsIfNeeded(into defaults: UserDefaults) {
+        if defaults.bool(forKey: Keys.containerSettingsImported) {
+            return
+        }
+
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Containers/com.wangbin.MacLiteTranslate/Data/Library/Preferences/com.wangbin.MacLiteTranslate.plist")
+        defer { defaults.set(true, forKey: Keys.containerSettingsImported) }
+
+        guard let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else {
+            return
+        }
+
+        let keysToCopy = [
+            Keys.selectedProvider,
+            Keys.selectedDirection,
+            Keys.deepSeekAPIKey,
+            Keys.dashScopeAPIKey,
+            Keys.customProviders,
+            Keys.customProvidersMigrationComplete,
+            Keys.deepSeekMigrated,
+            Keys.legacyCustomName,
+            Keys.legacyCustomBaseURL,
+            Keys.legacyCustomModel,
+            Keys.legacyCustomPrompt
+        ]
+        for key in keysToCopy where defaults.object(forKey: key) == nil {
+            if let value = plist[key] {
+                defaults.set(value, forKey: key)
+            }
         }
     }
 
@@ -119,50 +143,6 @@ final class AppSettings: ObservableObject {
 
         return providers
     }
-
-    private static func loadLegacyCustomProvider(defaults: UserDefaults) -> CustomProviderConfig? {
-        let name = defaults.string(forKey: Keys.legacyCustomName) ?? ""
-        let baseURL = defaults.string(forKey: Keys.legacyCustomBaseURL) ?? ""
-        let model = defaults.string(forKey: Keys.legacyCustomModel) ?? ""
-        let prompt = defaults.string(forKey: Keys.legacyCustomPrompt) ?? ""
-        let values = [name, baseURL, model, prompt]
-
-        guard values.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
-            return nil
-        }
-
-        return CustomProviderConfig(
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "自定义接口" : name,
-            baseURL: baseURL,
-            model: model,
-            apiKey: "",
-            prompt: prompt
-        )
-    }
-
-    private static func validSelectedProviderID(_ selectionID: String, customProviders: [CustomProviderConfig]) -> String {
-        if ProviderKind(rawValue: selectionID) != nil {
-            return selectionID
-        }
-
-        if let id = customProviderID(from: selectionID), customProviders.contains(where: { $0.id == id }) {
-            return selectionID
-        }
-
-        if selectionID == Keys.legacyCustomProviderSelection, let firstCustomProvider = customProviders.first {
-            return customProviderSelectionID(firstCustomProvider.id)
-        }
-
-        return ProviderKind.deepSeek.rawValue
-    }
-
-    private static func customProviderID(from selectionID: String) -> UUID? {
-        guard selectionID.hasPrefix(Keys.customProviderSelectionPrefix) else { return nil }
-
-        let rawID = String(selectionID.dropFirst(Keys.customProviderSelectionPrefix.count))
-        return UUID(uuidString: rawID)
-    }
-
 }
 
 private enum Keys {
@@ -172,9 +152,9 @@ private enum Keys {
     static let dashScopeAPIKey = "apiKey.dashScope"
     static let customProviders = "custom.providers"
     static let customProvidersMigrationComplete = "custom.providers.migrationComplete"
-    static let customProviderSelectionPrefix = "custom:"
+    static let deepSeekMigrated = "custom.deepSeekMigrated"
+    static let containerSettingsImported = "settings.containerImported"
 
-    static let legacyCustomProviderSelection = "customOpenAI"
     static let legacyCustomName = "custom.name"
     static let legacyCustomBaseURL = "custom.baseURL"
     static let legacyCustomModel = "custom.model"

@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel = TranslationViewModel()
     @StateObject private var historyStore = HistoryStore()
+    @State private var selectedHistoryID: UUID?
+    @State private var isClearConfirmationPresented = false
 
     var body: some View {
         NavigationSplitView {
@@ -46,7 +48,7 @@ struct ContentView: View {
                 }
 
                 ForEach(settings.customProviders) { provider in
-                    Text(provider.displayName).tag(AppSettings.customProviderSelectionID(provider.id))
+                    Text(provider.displayName).tag(ProviderSelection.customID(provider.id))
                 }
             }
             .frame(minWidth: 170, idealWidth: 210, maxWidth: 240)
@@ -188,7 +190,7 @@ struct ContentView: View {
                 Text("正在翻译...")
                     .foregroundStyle(.secondary)
             } else {
-                Text("API Key 请在设置里填写。DeepSeek 默认模型：deepseek-v4-flash。")
+                Text("API Key 在设置里填写。阿里百炼固定 qwen-mt-plus，其他服务用自定义接口。")
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +208,7 @@ struct ContentView: View {
                     .font(.headline)
                 Spacer()
                 Button("清空") {
-                    clearHistory()
+                    isClearConfirmationPresented = true
                 }
                 .disabled(historyStore.items.isEmpty)
             }
@@ -216,29 +218,61 @@ struct ContentView: View {
                 ContentUnavailableView("暂无历史", systemImage: "clock.arrow.circlepath", description: Text("翻译成功后会自动保存。"))
                     .padding(.horizontal, 8)
             } else {
-                List {
+                List(selection: $selectedHistoryID) {
                     ForEach(historyStore.items) { item in
-                        Button {
-                            viewModel.load(history: item)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(item.sourceText)
-                                    .font(.body)
-                                    .lineLimit(2)
-                                Text("\(item.providerName) · \(item.targetLanguage) · \(item.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .buttonStyle(.plain)
+                        historyRow(item)
+                            .tag(item.id)
                     }
-                    .onDelete(perform: deleteHistory)
+                }
+                .onDeleteCommand {
+                    guard let selectedHistoryID else { return }
+                    deleteHistory(id: selectedHistoryID)
                 }
             }
         }
         .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
+        .alert("清空全部历史记录？", isPresented: $isClearConfirmationPresented) {
+            Button("清空", role: .destructive) {
+                clearHistory()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("此操作不能撤销。")
+        }
+    }
+
+    private func historyRow(_ item: TranslationHistory) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.sourceText)
+                    .font(.body)
+                    .lineLimit(2)
+                Text("\(item.providerName) · \(item.targetLanguage) · \(item.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedHistoryID = item.id
+                viewModel.load(history: item)
+            }
+
+            Button(role: .destructive) {
+                deleteHistory(id: item.id)
+            } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .help("删除这条")
+        }
+        .padding(.vertical, 4)
+        .contextMenu {
+            Button("删除这条", role: .destructive) {
+                deleteHistory(id: item.id)
+            }
+        }
     }
 
     private func startTranslation() {
@@ -250,8 +284,11 @@ struct ContentView: View {
         }
     }
 
-    private func deleteHistory(at offsets: IndexSet) {
-        historyStore.delete(at: offsets)
+    private func deleteHistory(id: UUID) {
+        historyStore.delete(id: id)
+        if selectedHistoryID == id {
+            selectedHistoryID = nil
+        }
     }
 
     private func clearHistory() {

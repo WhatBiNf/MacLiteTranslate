@@ -61,7 +61,6 @@ struct OpenAICompatibleTranslator: TranslationProvider {
         let requestBody = OpenAIChatCompletionRequest(
             model: trimmedModel,
             messages: makeMessages(text: text, direction: direction),
-            temperature: 0.2,
             stream: false
         )
 
@@ -134,7 +133,6 @@ struct DashScopeQwenMTTranslator: TranslationProvider {
 private struct OpenAIChatCompletionRequest: Encodable {
     let model: String
     let messages: [ChatMessage]
-    let temperature: Double
     let stream: Bool
 }
 

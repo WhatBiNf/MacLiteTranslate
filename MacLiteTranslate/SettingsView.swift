@@ -6,13 +6,8 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("内置接口") {
-                SecureField("DeepSeek API Key", text: $settings.deepSeekAPIKey)
-                Text("DeepSeek 固定使用 deepseek-v4-flash，不启用思考模式。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 SecureField("阿里百炼 DASHSCOPE API Key", text: $settings.dashScopeAPIKey)
-                Text("阿里百炼固定使用 qwen-mt-plus 和 translation_options。")
+                Text("阿里百炼固定使用 qwen-mt-plus 和 translation_options。模型名不能改。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -25,20 +20,22 @@ struct SettingsView: View {
 
     private var customProviderSection: some View {
         Section("自定义 OpenAI 兼容接口") {
-            HStack(alignment: .center) {
-                Text("可添加多个接口，修改后会自动保存。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Button {
-                    settings.addCustomProvider()
-                } label: {
-                    Label("新增接口", systemImage: "plus")
-                }
-                .buttonStyle(.bordered)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("使用 OpenAI Chat Completions。填写服务的 Base URL 和模型名，修改后会自动保存。")
+                Text("DeepSeek：https://api.deepseek.com")
+                Text("OpenAI：https://api.openai.com/v1")
+                Text("OpenRouter：https://openrouter.ai/api/v1")
+                Text("Ollama：http://127.0.0.1:11434/v1")
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            Button {
+                settings.addCustomProvider()
+            } label: {
+                Label("新增接口", systemImage: "plus")
+            }
+            .buttonStyle(.bordered)
 
             if settings.customProviders.isEmpty {
                 Text("暂无自定义接口。")

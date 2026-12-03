@@ -1,15 +1,12 @@
 import Foundation
 
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case deepSeek
     case dashScope
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .deepSeek:
-            "DeepSeek"
         case .dashScope:
             "阿里百炼 Qwen MT"
         }
@@ -70,7 +67,9 @@ struct CustomProviderConfig: Identifiable, Codable, Equatable {
         try container.encode(name, forKey: .name)
         try container.encode(baseURL, forKey: .baseURL)
         try container.encode(model, forKey: .model)
-        try container.encode(apiKey, forKey: .apiKey)
+        if !apiKey.isEmpty {
+            try container.encode(apiKey, forKey: .apiKey)
+        }
         try container.encode(prompt, forKey: .prompt)
     }
 }
