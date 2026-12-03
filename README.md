@@ -25,7 +25,7 @@ open MacLiteTranslate.xcodeproj
 
 ## 下载安装包
 
-GitHub Release 里的 `MacLiteTranslate-1.0.zip` 是未公证的 App。macOS 会拦截第一次打开，这是预期情况，不是文件损坏。
+GitHub Release 里的 zip 是未公证的 App。macOS 会拦截第一次打开，这是预期情况，不是文件损坏。
 
 1. 解压 zip，把 `MacLiteTranslate.app` 拖进「应用程序」。
 2. 双击打开。如果系统提示已损坏或无法验证开发者，打开「系统设置 → 隐私与安全性」，在安全性一栏点「仍要打开」。

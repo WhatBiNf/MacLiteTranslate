@@ -41,15 +41,28 @@ struct SettingsView: View {
                 Text("暂无自定义接口。")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach($settings.customProviders) { provider in
-                    customProviderEditor(provider)
+                ForEach(settings.customProviders) { provider in
+                    customProviderEditor(id: provider.id)
                 }
             }
         }
     }
 
-    private func customProviderEditor(_ provider: Binding<CustomProviderConfig>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func binding(for id: UUID) -> Binding<CustomProviderConfig> {
+        Binding(
+            get: {
+                settings.customProviders.first { $0.id == id } ?? CustomProviderConfig(id: id)
+            },
+            set: { newValue in
+                guard let index = settings.customProviders.firstIndex(where: { $0.id == id }) else { return }
+                settings.customProviders[index] = newValue
+            }
+        )
+    }
+
+    private func customProviderEditor(id: UUID) -> some View {
+        let provider = binding(for: id)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(provider.wrappedValue.displayName)
                     .font(.headline)
@@ -57,7 +70,7 @@ struct SettingsView: View {
                 Spacer()
 
                 Button(role: .destructive) {
-                    settings.deleteCustomProvider(id: provider.wrappedValue.id)
+                    settings.deleteCustomProvider(id: id)
                 } label: {
                     Label("删除", systemImage: "trash")
                 }
