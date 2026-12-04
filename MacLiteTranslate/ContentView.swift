@@ -114,7 +114,13 @@ struct ContentView: View {
             }
 
             ZStack(alignment: .topLeading) {
-                ShortcutTextEditor(text: $viewModel.sourceText, onSubmit: startTranslation)
+                ShortcutTextEditor(
+                    text: $viewModel.sourceText,
+                    contentKey: viewModel.contentKey,
+                    scrollStore: viewModel.scrollStore,
+                    panel: \.source,
+                    onSubmit: startTranslation
+                )
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
@@ -162,12 +168,14 @@ struct ContentView: View {
                 .disabled(viewModel.translatedText.isEmpty)
             }
 
-            TextEditor(text: Binding(
-                get: { viewModel.translatedText },
-                set: { viewModel.translatedText = $0 }
-            ))
-            .font(.system(size: 15))
-            .scrollContentBackground(.hidden)
+            ShortcutTextEditor(
+                text: $viewModel.translatedText,
+                contentKey: viewModel.contentKey,
+                scrollStore: viewModel.scrollStore,
+                panel: \.translated,
+                onSubmit: nil,
+                textInset: NSSize(width: 8, height: 8)
+            )
             .padding(8)
             .background(Color.secondary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -280,12 +288,14 @@ struct ContentView: View {
 
         Task {
             guard let draft = await viewModel.translate(settings: settings) else { return }
-            historyStore.add(draft)
+            let item = historyStore.add(draft)
+            viewModel.adopt(history: item)
         }
     }
 
     private func deleteHistory(id: UUID) {
         historyStore.delete(id: id)
+        viewModel.forgetScrollOffsets(for: id)
         if selectedHistoryID == id {
             selectedHistoryID = nil
         }
@@ -293,5 +303,6 @@ struct ContentView: View {
 
     private func clearHistory() {
         historyStore.clear()
+        viewModel.forgetAllScrollOffsets()
     }
 }

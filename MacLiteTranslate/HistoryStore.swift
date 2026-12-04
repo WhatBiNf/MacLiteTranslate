@@ -14,7 +14,8 @@ final class HistoryStore: ObservableObject {
         load()
     }
 
-    func add(_ draft: TranslationDraft) {
+    @discardableResult
+    func add(_ draft: TranslationDraft) -> TranslationHistory {
         let item = TranslationHistory(
             sourceText: draft.sourceText,
             translatedText: draft.translatedText,
@@ -26,6 +27,7 @@ final class HistoryStore: ObservableObject {
 
         items.insert(item, at: 0)
         save()
+        return item
     }
 
     func delete(id: UUID) {
